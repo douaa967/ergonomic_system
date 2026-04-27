@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>REBA – Ergo AI</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.6.0/socket.io.min.js"></script>
+  <style>
+    :root{--bg:#0a0f1a;--surface:#111827;--border:#1f2d3d;--accent:#7c3aed;--text:#e2e8f0;--muted:#64748b;--ok:#22c55e;--warn:#f59e0b;--danger:#ef4444;--font:'Plus Jakarta Sans',sans-serif;--mono:'JetBrains Mono',monospace;--r:12px;}
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{font-family:var(--font);background:var(--bg);color:var(--text);}
+    .sidebar{position:fixed;left:0;top:0;bottom:0;width:220px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;}
+    .logo{padding:24px 20px;border-bottom:1px solid var(--border);}
+    .logo h1{font-size:16px;font-weight:700;color:#00d4ff;}
+    .logo span{font-size:11px;color:var(--muted);font-family:var(--mono);}
+    nav{padding:16px 12px;flex:1;}
+    .ni{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;margin-bottom:4px;color:var(--muted);font-size:14px;font-weight:500;text-decoration:none;transition:all .2s;}
+    .ni:hover,.ni.active{background:rgba(0,212,255,.08);color:#00d4ff;}
+    .main{margin-left:220px;padding:28px;}
+    h2{font-size:22px;font-weight:700;margin-bottom:4px;}
+    .sub{color:var(--muted);font-size:13px;margin-bottom:24px;}
+    .top{display:grid;grid-template-columns:260px 1fr;gap:20px;margin-bottom:20px;}
+    .score-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;}
+    .ring{width:150px;height:150px;border-radius:50%;border:6px solid var(--border);display:flex;flex-direction:column;align-items:center;justify-content:center;transition:border-color .4s;}
+    .big{font-size:72px;font-weight:700;font-family:var(--mono);line-height:1;}
+    .denom{font-size:12px;color:var(--muted);font-family:var(--mono);}
+    .risk-lbl{font-size:18px;font-weight:700;}
+    .action-lbl{font-size:12px;font-family:var(--mono);color:var(--muted);text-align:center;}
+    .bk-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:24px;}
+    .bk-card h3{font-size:14px;font-weight:700;margin-bottom:18px;}
+    .group{margin-bottom:20px;}
+    .group-title{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid var(--border);}
+    .bk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+    .bi{background:#060b14;border-radius:8px;padding:12px;text-align:center;}
+    .bv{font-size:24px;font-weight:700;font-family:var(--mono);}
+    .bl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-top:4px;}
+    .ab{display:flex;gap:12px;margin-top:14px;}
+    .ab-box{flex:1;border-radius:8px;padding:14px;text-align:center;}
+    .ab-a{background:rgba(0,212,255,.06);border:1px solid #00d4ff;}
+    .ab-b{background:rgba(124,58,237,.06);border:1px solid var(--accent);}
+    .ab-lbl{font-size:11px;color:var(--muted);margin-bottom:4px;}
+    .ab-val{font-size:22px;font-weight:700;font-family:var(--mono);}
+    .chart-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:24px;margin-bottom:20px;}
+    .chart-card h3{font-size:14px;font-weight:700;margin-bottom:16px;}
+    canvas{max-height:200px;}
+    table{width:100%;border-collapse:collapse;font-size:13px;}
+    th{background:#1f2d3d;padding:10px 14px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);}
+    td{padding:10px 14px;border-bottom:1px solid var(--border);}
+    tr:last-child td{border:none;}
+    .badge{padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;font-family:var(--mono);}
+    .b-ok{background:rgba(34,197,94,.15);color:#22c55e;}
+    .b-w{background:rgba(245,158,11,.15);color:#f59e0b;}
+    .b-d{background:rgba(239,68,68,.15);color:#ef4444;}
+    .b-c{background:rgba(124,58,237,.15);color:#7c3aed;}
+  </style>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="logo"><h1>⚡ ERGO AI</h1><span>Ubuntu PC</span></div>
+  <nav>
+    <a class="ni" href="/">📊 Dashboard</a>
+    <a class="ni" href="/cameras">📷 Caméras</a>
+    <a class="ni" href="/rula">💪 RULA</a>
+    <a class="ni active" href="/reba">🧍 REBA</a>
+    <a class="ni" href="/skeleton3d">🦴 Squelette 3D</a>
+    <a class="ni" href="/sessions">📁 Sessions</a>
+    <a class="ni" href="/reports">📄 Rapports</a>
+  </nav>
+</aside>
+<main class="main">
+  <h2>Analyse REBA</h2>
+  <p class="sub">Rapid Entire Body Assessment · Évaluation du corps entier en temps réel</p>
+
+  <div class="top">
+    <div class="score-card">
+      <div class="ring" id="ring">
+        <div class="big" id="big">–</div>
+        <div class="denom">/ 12</div>
+      </div>
+      <div class="risk-lbl" id="rlbl">–</div>
+      <div class="action-lbl" id="albl">En attente de données…</div>
+    </div>
+    <div class="bk-card">
+      <h3>Décomposition du score</h3>
+      <div class="group">
+        <div class="group-title">Groupe A – Cou, tronc, jambes</div>
+        <div class="bk-grid">
+          <div class="bi"><div class="bv" id="nk">–</div><div class="bl">Cou</div></div>
+          <div class="bi"><div class="bv" id="tr">–</div><div class="bl">Tronc</div></div>
+          <div class="bi"><div class="bv" id="lg">–</div><div class="bl">Jambes</div></div>
+        </div>
+      </div>
+      <div class="group">
+        <div class="group-title">Groupe B – Bras, avant-bras, poignet</div>
+        <div class="bk-grid">
+          <div class="bi"><div class="bv" id="ua">–</div><div class="bl">Bras sup.</div></div>
+          <div class="bi"><div class="bv" id="la">–</div><div class="bl">Avant-bras</div></div>
+          <div class="bi"><div class="bv" id="wr">–</div><div class="bl">Poignet</div></div>
+        </div>
+      </div>
+      <div class="ab">
+        <div class="ab-box ab-a"><div class="ab-lbl">Score A (Groupe A)</div><div class="ab-val" id="sa">–</div></div>
+        <div class="ab-box ab-b"><div class="ab-lbl">Score B (Groupe B)</div><div class="ab-val" id="sb">–</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="chart-card">
+    <h3>Historique du score REBA</h3>
+    <canvas id="ch"></canvas>
+  </div>
+
+  <div class="chart-card">
+    <h3>Tableau de référence REBA</h3>
+    <table>
+      <thead><tr><th>Score</th><th>Niveau de risque</th><th>Action requise</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td><span class="badge b-ok">Négligeable</span></td><td>Aucune action nécessaire</td></tr>
+        <tr><td>2 – 3</td><td><span class="badge b-ok">Faible</span></td><td>Une action peut être nécessaire</td></tr>
+        <tr><td>4 – 7</td><td><span class="badge b-w">Modéré</span></td><td>Action requise dans un délai raisonnable</td></tr>
+        <tr><td>8 – 10</td><td><span class="badge b-d">Élevé</span></td><td>Action requise rapidement</td></tr>
+        <tr><td>11 – 15</td><td><span class="badge b-c">Critique</span></td><td>Intervenir immédiatement</td></tr>
+      </tbody>
+    </table>
+  </div>
+</main>
+<script>
+const socket = io();
+const ctx = document.getElementById('ch').getContext('2d');
+const chart = new Chart(ctx, {
+  type: 'line',
+  data: { labels: [], datasets: [{
+    label: 'Score REBA', data: [],
+    borderColor: '#7c3aed', backgroundColor: '#7c3aed22',
+    borderWidth: 2, tension: 0.4, pointRadius: 0, fill: true
+  }]},
+  options: {
+    animation: false, responsive: true,
+    scales: {
+      x: { display: false },
+      y: { min: 0, max: 12, grid: { color: '#1f2d3d' },
+           ticks: { color: '#64748b', font: { family: 'JetBrains Mono', size: 10 } } }
+    },
+    plugins: { legend: { display: false } }
+  }
+});
+const colors = {Acceptable:'#22c55e',Low:'#84cc16',Moderate:'#f59e0b',High:'#ef4444',Critical:'#7c3aed'};
+socket.on('frame_data', d => {
+  const r = d.reba || {}; if (!r.score) return;
+  const c = colors[r.risk_level] || '#64748b';
+  document.getElementById('big').textContent = r.score;
+  document.getElementById('big').style.color = c;
+  document.getElementById('ring').style.borderColor = c;
+  document.getElementById('rlbl').textContent = r.risk_level || '–';
+  document.getElementById('rlbl').style.color = c;
+  document.getElementById('albl').textContent = r.action_needed ? '⚠ Action requise' : '✓ Aucune action immédiate';
+  document.getElementById('albl').style.color = r.action_needed ? '#ef4444' : '#22c55e';
+  document.getElementById('nk').textContent = r.neck ?? '–';
+  document.getElementById('tr').textContent = r.trunk ?? '–';
+  document.getElementById('lg').textContent = r.legs ?? '–';
+  document.getElementById('ua').textContent = r.upper_arm ?? '–';
+  document.getElementById('la').textContent = r.lower_arm ?? '–';
+  document.getElementById('wr').textContent = r.wrist ?? '–';
+  document.getElementById('sa').textContent = r.score_a ?? '–';
+  document.getElementById('sb').textContent = r.score_b ?? '–';
+  const ts = new Date(d.timestamp).toLocaleTimeString();
+  if (chart.data.labels.length >= 60) { chart.data.labels.shift(); chart.data.datasets[0].data.shift(); }
+  chart.data.labels.push(ts); chart.data.datasets[0].data.push(r.score);
+  chart.update('none');
+});
+</script>
+</body>
+</html>

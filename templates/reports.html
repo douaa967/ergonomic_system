@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Rapports – Ergo AI</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#0a0f1a;--surface:#111827;--border:#1f2d3d;--accent:#00d4ff;--text:#e2e8f0;--muted:#64748b;--ok:#22c55e;--font:'Plus Jakarta Sans',sans-serif;--mono:'JetBrains Mono',monospace;--r:12px;}
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{font-family:var(--font);background:var(--bg);color:var(--text);}
+    .sidebar{position:fixed;left:0;top:0;bottom:0;width:220px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;}
+    .logo{padding:24px 20px;border-bottom:1px solid var(--border);}
+    .logo h1{font-size:16px;font-weight:700;color:var(--accent);}
+    .logo span{font-size:11px;color:var(--muted);font-family:var(--mono);}
+    nav{padding:16px 12px;flex:1;}
+    .ni{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;margin-bottom:4px;color:var(--muted);font-size:14px;font-weight:500;text-decoration:none;transition:all .2s;}
+    .ni:hover,.ni.active{background:rgba(0,212,255,.08);color:var(--accent);}
+    .main{margin-left:220px;padding:28px;}
+    h2{font-size:22px;font-weight:700;margin-bottom:4px;}
+    .sub{color:var(--muted);font-size:13px;margin-bottom:24px;}
+    .info-box{background:rgba(0,212,255,.05);border:1px solid rgba(0,212,255,.2);border-radius:10px;padding:20px;margin-bottom:24px;line-height:1.8;font-size:13px;}
+    .info-box b{color:var(--accent);}
+    .info-box ul{margin-left:20px;margin-top:8px;}
+    .gen-section{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:28px;margin-bottom:20px;}
+    .gen-section h3{font-size:15px;font-weight:700;margin-bottom:18px;}
+    .form-row{display:flex;gap:12px;align-items:center;}
+    select{background:#060b14;border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-size:13px;font-family:var(--mono);flex:1;}
+    select:focus{outline:none;border-color:var(--accent);}
+    .btn{padding:10px 24px;background:var(--accent);color:#000;border:none;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;font-family:var(--font);}
+    .btn:hover{opacity:.85;}
+    .btn:disabled{opacity:.4;cursor:not-allowed;}
+    .report-list{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;}
+    table{width:100%;border-collapse:collapse;font-size:13px;}
+    th{background:#1f2d3d;padding:12px 16px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);}
+    td{padding:12px 16px;border-bottom:1px solid var(--border);}
+    tr:last-child td{border:none;}
+    .sid{font-family:var(--mono);font-size:12px;color:var(--accent);}
+    .btn-dl{padding:5px 14px;border-radius:6px;background:rgba(34,197,94,.15);color:var(--ok);border:1px solid var(--ok);font-size:12px;font-weight:600;cursor:pointer;font-family:var(--font);}
+    .btn-dl:hover{opacity:.8;}
+    .status{margin-top:12px;font-size:13px;font-family:var(--mono);}
+    .s-ok{color:var(--ok);}
+    .s-err{color:#ef4444;}
+  </style>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="logo"><h1>⚡ ERGO AI</h1><span>Ubuntu PC</span></div>
+  <nav>
+    <a class="ni" href="/">📊 Dashboard</a>
+    <a class="ni" href="/cameras">📷 Caméras</a>
+    <a class="ni" href="/rula">💪 RULA</a>
+    <a class="ni" href="/reba">🧍 REBA</a>
+    <a class="ni" href="/skeleton3d">🦴 Squelette 3D</a>
+    <a class="ni" href="/sessions">📁 Sessions</a>
+    <a class="ni active" href="/reports">📄 Rapports</a>
+  </nav>
+</aside>
+<main class="main">
+  <h2>Génération de Rapports PDF</h2>
+  <p class="sub">Rapports ergonomiques professionnels générés automatiquement par session</p>
+
+  <div class="info-box">
+    📋 Chaque rapport PDF contient :
+    <ul>
+      <li><b>Informations de session</b> (ID, date, durée, nombre de frames)</li>
+      <li><b>Statistiques RULA / REBA</b> (min, max, moyenne, écart-type)</li>
+      <li><b>Distribution des niveaux de risque</b></li>
+      <li><b>Statistiques des angles articulaires</b> par articulation</li>
+      <li><b>Anomalies détectées</b> par Isolation Forest</li>
+      <li><b>Recommandations ergonomiques</b> personnalisées</li>
+    </ul>
+  </div>
+
+  <div class="gen-section">
+    <h3>Générer un rapport</h3>
+    <div class="form-row">
+      <select id="sess-select"><option value="">-- Sélectionnez une session --</option></select>
+      <button class="btn" id="gen-btn" onclick="generate()">📄 Générer le PDF</button>
+    </div>
+    <div class="status" id="gen-status"></div>
+  </div>
+
+  <div class="report-list">
+    <table>
+      <thead><tr><th>Session</th><th>Rapport</th><th>Télécharger</th></tr></thead>
+      <tbody id="rep-tbody"><tr><td colspan="3" style="text-align:center;padding:32px;color:var(--muted)">Aucun rapport généré</td></tr></tbody>
+    </table>
+  </div>
+</main>
+<script>
+const reports = {};
+
+async function loadSessions() {
+  const r = await fetch('/api/sessions');
+  const sessions = await r.json();
+  const sel = document.getElementById('sess-select');
+  sel.innerHTML = '<option value="">-- Sélectionnez une session --</option>' +
+    sessions.map(s => `<option value="${s.session_id}">${s.session_id} (${s.size_kb} KB)</option>`).join('');
+}
+
+async function generate() {
+  const sid = document.getElementById('sess-select').value;
+  if (!sid) { alert('Sélectionnez une session'); return; }
+  const btn = document.getElementById('gen-btn');
+  const status = document.getElementById('gen-status');
+  btn.disabled = true; btn.textContent = '⏳ Génération…';
+  status.textContent = 'Génération en cours…'; status.className = 'status';
+
+  const r = await fetch(`/api/reports/generate/${sid}`, {method:'POST'});
+  const d = await r.json();
+  btn.disabled = false; btn.textContent = '📄 Générer le PDF';
+
+  if (d.download_url) {
+    status.textContent = '✓ Rapport généré avec succès !'; status.className = 'status s-ok';
+    reports[sid] = d.download_url;
+    updateList();
+    window.open(d.download_url, '_blank');
+  } else {
+    status.textContent = '✗ Erreur : ' + (d.error || 'inconnue'); status.className = 'status s-err';
+  }
+}
+
+function updateList() {
+  const tbody = document.getElementById('rep-tbody');
+  const keys = Object.keys(reports);
+  if (!keys.length) return;
+  tbody.innerHTML = keys.map(sid => `
+    <tr>
+      <td><span class="sid">${sid}</span></td>
+      <td>ergo_report_${sid}.pdf</td>
+      <td><button class="btn-dl" onclick="window.open('${reports[sid]}','_blank')">⬇ Télécharger</button></td>
+    </tr>
+  `).join('');
+}
+
+loadSessions();
+</script>
+</body>
+</html>

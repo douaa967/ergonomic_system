@@ -1,0 +1,22 @@
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0a0f1a; color: #e2e8f0; }
+.container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+.header { text-align: center; margin-bottom: 30px; }
+.header h1 { color: #00d4ff; }
+.card { background: #111827; border-radius: 12px; padding: 20px; margin-bottom: 20px; border: 1px solid #1f2d3d; }
+.card h3 { color: #00d4ff; margin-bottom: 15px; }
+.score { font-size: 48px; font-weight: bold; text-align: center; margin: 20px 0; }
+.rula-score { color: #00d4ff; }
+.reba-score { color: #4ecdc4; }
+button { background: #00d4ff; color: #0a0f1a; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: bold; margin: 5px; }
+button:hover { background: #00b8e6; }
+.btn-stop { background: #ef4444; color: white; }
+.btn-stop:hover { background: #dc2626; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+.status-badge { display: inline-block; padding: 5px 10px; border-radius: 5px; font-size: 12px; font-weight: bold; }
+.status-running { background: #22c55e; color: white; }
+.status-idle { background: #ef4444; color: white; }
+.joint-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 15px; }
+.joint-item { background: #0f3460; padding: 10px; border-radius: 5px; text-align: center; }
+.joint-value { font-size: 20px; font-weight: bold; color: #00d4ff; }

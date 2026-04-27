@@ -1,0 +1,546 @@
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Ergo AI Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.6.0/socket.io.min.js"></script>
+  <style>
+    :root {
+      --bg:       #0a0f1a;
+      --surface:  #111827;
+      --border:   #1f2d3d;
+      --accent:   #00d4ff;
+      --accent2:  #7c3aed;
+      --text:     #e2e8f0;
+      --muted:    #64748b;
+      --ok:       #22c55e;
+      --warn:     #f59e0b;
+      --danger:   #ef4444;
+      --critical: #7c3aed;
+      --font:     'Plus Jakarta Sans', sans-serif;
+      --mono:     'JetBrains Mono', monospace;
+      --radius:   12px;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      position: fixed; left: 0; top: 0; bottom: 0; width: 220px;
+      background: var(--surface); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; z-index: 100;
+    }
+    .sidebar-logo {
+      padding: 24px 20px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sidebar-logo h1 { font-size: 16px; font-weight: 700; color: var(--accent); letter-spacing: .5px; }
+    .sidebar-logo span { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+    .nav-items { padding: 16px 12px; flex: 1; }
+    .nav-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 12px; border-radius: 8px; margin-bottom: 4px;
+      color: var(--muted); font-size: 14px; font-weight: 500;
+      cursor: pointer; transition: all .2s; text-decoration: none;
+    }
+    .nav-item:hover, .nav-item.active {
+      background: rgba(0,212,255,.08); color: var(--accent);
+    }
+    .nav-item .icon { width: 18px; text-align: center; }
+    .sidebar-footer {
+      padding: 16px 20px;
+      border-top: 1px solid var(--border);
+      font-size: 11px; color: var(--muted); font-family: var(--mono);
+    }
+
+    /* ── Main ── */
+    .main { margin-left: 220px; padding: 28px; min-height: 100vh; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; }
+    .page-header h2 { font-size: 22px; font-weight: 700; }
+    .page-header .status-bar { display: flex; align-items: center; gap: 12px; }
+
+    /* Status badge */
+    .badge {
+      padding: 4px 12px; border-radius: 20px; font-size: 12px;
+      font-weight: 600; font-family: var(--mono); letter-spacing: .5px;
+    }
+    .badge-live   { background: rgba(34,197,94,.15);  color: var(--ok);      border: 1px solid var(--ok);      }
+    .badge-idle   { background: rgba(100,116,139,.15); color: var(--muted);   border: 1px solid var(--muted);   }
+    .badge-warn   { background: rgba(245,158,11,.15); color: var(--warn);    border: 1px solid var(--warn);    }
+    .badge-danger { background: rgba(239,68,68,.15);  color: var(--danger);  border: 1px solid var(--danger);  }
+    .badge-crit   { background: rgba(124,58,237,.15); color: var(--critical); border: 1px solid var(--critical); }
+
+    /* Grid */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px;
+      position: relative; overflow: hidden;
+    }
+    .kpi-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: var(--accent);
+    }
+    .kpi-card.warn::before  { background: var(--warn); }
+    .kpi-card.danger::before{ background: var(--danger); }
+    .kpi-card.ok::before    { background: var(--ok); }
+    .kpi-label { font-size: 11px; color: var(--muted); font-weight: 600;
+                 text-transform: uppercase; letter-spacing: .8px; margin-bottom: 8px; }
+    .kpi-value { font-size: 32px; font-weight: 700; font-family: var(--mono); line-height: 1; }
+    .kpi-sub   { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    /* Charts row */
+    .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+    .chart-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px;
+    }
+    .chart-card h3 { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 16px; }
+    canvas { max-height: 200px; }
+
+    /* Bottom row */
+    .bottom-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px;
+    }
+    .panel h3 { font-size: 14px; font-weight: 600; margin-bottom: 14px; color: var(--text); }
+
+    /* Angle bars */
+    .angle-item { margin-bottom: 12px; }
+    .angle-label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+    .angle-label span:last-child { font-family: var(--mono); color: var(--accent); }
+    .bar-track { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+    .bar-fill   { height: 100%; border-radius: 3px; transition: width .4s ease; background: var(--accent); }
+    .bar-fill.warn   { background: var(--warn); }
+    .bar-fill.danger { background: var(--danger); }
+
+    /* RULA/REBA score */
+    .score-display {
+      display: flex; align-items: center; justify-content: center; flex-direction: column;
+      padding: 16px;
+    }
+    .score-number { font-size: 56px; font-weight: 700; font-family: var(--mono); line-height: 1; }
+    .score-label  { font-size: 13px; font-weight: 600; margin-top: 4px; }
+    .score-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    .score-sub-item { text-align: center; }
+    .score-sub-item .val { font-size: 20px; font-weight: 700; font-family: var(--mono); }
+    .score-sub-item .lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+
+    /* Camera status */
+    .cam-item { display: flex; align-items: center; gap: 12px; padding: 10px 0;
+                border-bottom: 1px solid var(--border); }
+    .cam-item:last-child { border-bottom: none; }
+    .cam-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .cam-dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .cam-dot.off { background: var(--muted); }
+    .cam-info { flex: 1; }
+    .cam-info .cam-name { font-size: 13px; font-weight: 600; }
+    .cam-info .cam-sub  { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+
+    /* Controls */
+    .controls { display: flex; gap: 10px; }
+    .btn {
+      padding: 8px 20px; border-radius: 8px; border: none; font-size: 13px;
+      font-weight: 600; cursor: pointer; transition: all .2s; font-family: var(--font);
+    }
+    .btn-start { background: var(--ok); color: #000; }
+    .btn-stop  { background: var(--danger); color: #fff; }
+    .btn:hover { opacity: .85; transform: translateY(-1px); }
+    .btn:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+
+    /* Live indicator */
+    .live-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--ok);
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+    .fps-counter { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+
+    /* Anomaly list */
+    .anomaly-item {
+      padding: 8px 10px; border-radius: 6px; margin-bottom: 6px;
+      background: rgba(239,68,68,.08); border: 1px solid rgba(239,68,68,.2);
+      font-size: 12px;
+    }
+    .anomaly-time { font-family: var(--mono); color: var(--muted); }
+
+    /* ML panel */
+    .shap-bar-item { margin-bottom: 8px; }
+    .shap-label { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 2px; }
+    .shap-track { height: 4px; background: var(--border); border-radius: 2px; }
+    .shap-fill  { height: 100%; border-radius: 2px; background: var(--accent2); transition: width .4s; }
+
+    .connection-status {
+      display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <h1>⚡ ERGO AI</h1>
+    <span>v1.0 · Jetson Orin</span>
+  </div>
+  <nav class="nav-items">
+    <a class="nav-item active" href="/"><span class="icon">📊</span> Dashboard</a>
+    <a class="nav-item" href="/cameras"><span class="icon">📷</span> Cameras</a>
+    <a class="nav-item" href="/rula"><span class="icon">💪</span> RULA Analysis</a>
+    <a class="nav-item" href="/reba"><span class="icon">🧍</span> REBA Analysis</a>
+    <a class="nav-item" href="/skeleton3d"><span class="icon">🦴</span> 3D Skeleton</a>
+    <a class="nav-item" href="/sessions"><span class="icon">📁</span> Sessions</a>
+    <a class="nav-item" href="/reports"><span class="icon">📄</span> Reports</a>
+  </nav>
+  <div class="sidebar-footer">
+    <div id="ws-status" class="connection-status">
+      <span class="cam-dot off" id="ws-dot"></span>
+      Connecting…
+    </div>
+  </div>
+</aside>
+
+<!-- Main -->
+<main class="main">
+  <div class="page-header">
+    <div>
+      <h2>Real-Time Dashboard</h2>
+      <div style="font-size:12px;color:var(--muted);margin-top:2px">
+        Ergonomic Risk Monitoring · Multi-Camera System
+      </div>
+    </div>
+    <div class="status-bar">
+      <div class="fps-counter">FPS: <span id="fps">0</span></div>
+      <div class="live-dot" id="live-dot" style="display:none"></div>
+      <span class="badge badge-idle" id="mode-badge">IDLE</span>
+      <div class="controls">
+        <button class="btn btn-start" id="btn-start" onclick="startSystem()">▶ Start</button>
+        <button class="btn btn-stop"  id="btn-stop"  onclick="stopSystem()" disabled>■ Stop</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI row -->
+  <div class="kpi-grid">
+    <div class="kpi-card ok">
+      <div class="kpi-label">RULA Score</div>
+      <div class="kpi-value" id="rula-score">–</div>
+      <div class="kpi-sub" id="rula-risk">–</div>
+    </div>
+    <div class="kpi-card ok">
+      <div class="kpi-label">REBA Score</div>
+      <div class="kpi-value" id="reba-score">–</div>
+      <div class="kpi-sub" id="reba-risk">–</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Risk Level (ML)</div>
+      <div class="kpi-value" id="ml-risk" style="font-size:22px;margin-top:6px">–</div>
+      <div class="kpi-sub" id="ml-conf">Confidence –</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Cameras Active</div>
+      <div class="kpi-value" id="cam-count">0</div>
+      <div class="kpi-sub" id="cam-mode">No cameras</div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts-row">
+    <div class="chart-card">
+      <h3>Joint Angles — History</h3>
+      <canvas id="angleChart"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>RULA / REBA Scores — History</h3>
+      <canvas id="scoreChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Bottom panels -->
+  <div class="bottom-row">
+    <!-- Joint angles -->
+    <div class="panel">
+      <h3>Current Joint Angles</h3>
+      <div id="angle-bars">
+        <div class="angle-item"><div class="angle-label"><span>Neck Flexion</span><span id="a-neck">0°</span></div><div class="bar-track"><div class="bar-fill" id="b-neck" style="width:0%"></div></div></div>
+        <div class="angle-item"><div class="angle-label"><span>Trunk Flexion</span><span id="a-trunk">0°</span></div><div class="bar-track"><div class="bar-fill" id="b-trunk" style="width:0%"></div></div></div>
+        <div class="angle-item"><div class="angle-label"><span>Shoulder Avg</span><span id="a-sh">0°</span></div><div class="bar-track"><div class="bar-fill" id="b-sh" style="width:0%"></div></div></div>
+        <div class="angle-item"><div class="angle-label"><span>Elbow Avg</span><span id="a-el">0°</span></div><div class="bar-track"><div class="bar-fill" id="b-el" style="width:0%"></div></div></div>
+        <div class="angle-item"><div class="angle-label"><span>Wrist Avg</span><span id="a-wr">0°</span></div><div class="bar-track"><div class="bar-fill" id="b-wr" style="width:0%"></div></div></div>
+        <div class="angle-item"><div class="angle-label"><span>Knee Avg</span><span id="a-kn">0°</span></div><div class="bar-track"><div class="bar-fill" id="b-kn" style="width:0%"></div></div></div>
+      </div>
+    </div>
+
+    <!-- SHAP / ML Explanations -->
+    <div class="panel">
+      <h3>ML Explanation (SHAP)</h3>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Top contributing factors to risk prediction</div>
+      <div id="shap-bars"></div>
+      <div style="margin-top:16px">
+        <div class="kpi-label">Anomaly Status</div>
+        <div id="anomaly-status" style="font-size:18px;font-weight:700;margin-top:4px">Normal</div>
+      </div>
+    </div>
+
+    <!-- Camera status -->
+    <div class="panel">
+      <h3>Camera Status</h3>
+      <div id="camera-list">
+        <div class="cam-item">
+          <div class="cam-dot off" id="dot-front"></div>
+          <div class="cam-info">
+            <div class="cam-name">Front Camera</div>
+            <div class="cam-sub" id="info-front">Disconnected</div>
+          </div>
+        </div>
+        <div class="cam-item">
+          <div class="cam-dot off" id="dot-left"></div>
+          <div class="cam-info">
+            <div class="cam-name">Left Camera</div>
+            <div class="cam-sub" id="info-left">Disconnected</div>
+          </div>
+        </div>
+        <div class="cam-item">
+          <div class="cam-dot off" id="dot-right"></div>
+          <div class="cam-info">
+            <div class="cam-name">Right Camera</div>
+            <div class="cam-sub" id="info-right">Disconnected</div>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:16px">
+        <div class="kpi-label">Session</div>
+        <div id="session-id" style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:4px">None</div>
+        <div id="frame-count" style="font-size:22px;font-weight:700;font-family:var(--mono);margin-top:4px">0</div>
+        <div style="font-size:11px;color:var(--muted)">frames captured</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+// ── WebSocket ───────────────────────────────────────────────────────────────
+const socket = io();
+const MAX_PTS = 60;
+
+// ── Charts ──────────────────────────────────────────────────────────────────
+const angleCtx = document.getElementById('angleChart').getContext('2d');
+const scoreCtx = document.getElementById('scoreChart').getContext('2d');
+
+const mkDataset = (label, color, data=[]) => ({
+  label, data,
+  borderColor: color, backgroundColor: color+'22',
+  borderWidth: 2, tension: 0.4, pointRadius: 0, fill: false
+});
+
+const angleChart = new Chart(angleCtx, {
+  type: 'line',
+  data: { labels: [], datasets: [
+    mkDataset('Neck',   '#00d4ff'),
+    mkDataset('Trunk',  '#f59e0b'),
+    mkDataset('Shoulder', '#7c3aed'),
+  ]},
+  options: {
+    animation: false, responsive: true, maintainAspectRatio: true,
+    scales: {
+      x: { display: false },
+      y: { min: 0, max: 120, grid: { color: '#1f2d3d' },
+           ticks: { color: '#64748b', font: { family: 'JetBrains Mono', size: 10 } } }
+    },
+    plugins: { legend: { labels: { color: '#e2e8f0', font: { family: 'Plus Jakarta Sans', size: 11 } } } }
+  }
+});
+
+const scoreChart = new Chart(scoreCtx, {
+  type: 'line',
+  data: { labels: [], datasets: [
+    mkDataset('RULA', '#00d4ff'),
+    mkDataset('REBA', '#7c3aed'),
+  ]},
+  options: {
+    animation: false, responsive: true, maintainAspectRatio: true,
+    scales: {
+      x: { display: false },
+      y: { min: 0, max: 12, grid: { color: '#1f2d3d' },
+           ticks: { color: '#64748b', font: { family: 'JetBrains Mono', size: 10 } } }
+    },
+    plugins: { legend: { labels: { color: '#e2e8f0', font: { family: 'Plus Jakarta Sans', size: 11 } } } }
+  }
+});
+
+function pushChart(chart, label, ...values) {
+  if (chart.data.labels.length >= MAX_PTS) {
+    chart.data.labels.shift();
+    chart.data.datasets.forEach(d => d.data.shift());
+  }
+  chart.data.labels.push(label);
+  values.forEach((v, i) => chart.data.datasets[i].data.push(v));
+  chart.update('none');
+}
+
+// ── WebSocket events ─────────────────────────────────────────────────────────
+socket.on('connect', () => {
+  document.getElementById('ws-dot').className = 'cam-dot on';
+  document.getElementById('ws-status').innerHTML =
+    '<span class="cam-dot on"></span> Connected';
+});
+socket.on('disconnect', () => {
+  document.getElementById('ws-dot').className = 'cam-dot off';
+  document.getElementById('ws-status').innerHTML =
+    '<span class="cam-dot off"></span> Disconnected';
+});
+
+socket.on('frame_data', data => {
+  const ts = new Date(data.timestamp).toLocaleTimeString();
+  const a  = data.joint_angles || {};
+  const r  = data.rula || {};
+  const rb = data.reba || {};
+  const ml = data.ml  || {};
+
+  // KPIs
+  setText('rula-score', r.score ?? '–');
+  setText('reba-score', rb.score ?? '–');
+  setText('rula-risk',  r.risk_level ?? '–');
+  setText('reba-risk',  rb.risk_level ?? '–');
+
+  const risk = ml.risk_level || '–';
+  const riskEl = document.getElementById('ml-risk');
+  riskEl.textContent = risk.toUpperCase();
+  riskEl.style.color = riskColor(risk);
+  setText('ml-conf', `Confidence ${((ml.confidence||0)*100).toFixed(0)}%`);
+
+  // Anomaly
+  const anomEl = document.getElementById('anomaly-status');
+  anomEl.textContent  = ml.is_anomaly ? '⚠ ANOMALY' : '✓ Normal';
+  anomEl.style.color  = ml.is_anomaly ? 'var(--danger)' : 'var(--ok)';
+
+  // Angle bars
+  setBar('neck',  a.neck_flexion,  90);
+  setBar('trunk', a.trunk_flexion, 90);
+  setBar('sh',    a.shoulder_avg,  180);
+  setBar('el',    a.elbow_avg,     180);
+  setBar('wr',    a.wrist_avg,     90);
+  setBar('kn',    a.knee_avg,      180);
+
+  // Charts
+  pushChart(angleChart, ts, a.neck_flexion||0, a.trunk_flexion||0, a.shoulder_avg||0);
+  pushChart(scoreChart, ts, r.score||0, rb.score||0);
+
+  // SHAP
+  renderShap(ml.shap);
+
+  // Frame counter
+  setText('frame-count', data.frame_count || 0);
+});
+
+socket.on('system_state', state => {
+  setText('fps', state.fps || 0);
+  updateModeUI(state);
+});
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+function setText(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = val;
+}
+
+function setBar(key, val, max) {
+  val = val || 0;
+  const pct = Math.min(val / max * 100, 100);
+  const el = document.getElementById('a-' + key);
+  const bar = document.getElementById('b-' + key);
+  if (el) el.textContent = val.toFixed(1) + '°';
+  if (bar) {
+    bar.style.width = pct + '%';
+    bar.className = 'bar-fill' + (pct > 75 ? ' danger' : pct > 50 ? ' warn' : '');
+  }
+}
+
+function riskColor(risk) {
+  return {
+    low: 'var(--ok)', moderate: 'var(--warn)',
+    high: 'var(--danger)', critical: 'var(--critical)'
+  }[risk?.toLowerCase()] || 'var(--muted)';
+}
+
+function renderShap(shap) {
+  if (!shap || !shap.top_factors) return;
+  const container = document.getElementById('shap-bars');
+  const factors = shap.top_factors.slice(0, 5);
+  const maxVal  = Math.max(...factors.map(f => Math.abs(f[1])), 0.01);
+  container.innerHTML = factors.map(([name, val]) => {
+    const pct = Math.abs(val) / maxVal * 100;
+    const label = name.replace(/_/g, ' ');
+    return `<div class="shap-bar-item">
+      <div class="shap-label"><span>${label}</span><span style="font-family:var(--mono)">${val.toFixed(3)}</span></div>
+      <div class="shap-track"><div class="shap-fill" style="width:${pct}%"></div></div>
+    </div>`;
+  }).join('');
+}
+
+function updateModeUI(state) {
+  const badge = document.getElementById('mode-badge');
+  const liveDot = document.getElementById('live-dot');
+  const n = state.cameras_active || 0;
+
+  if (state.running) {
+    badge.textContent = `${state.camera_mode?.toUpperCase()} · ${n} CAM`;
+    badge.className   = 'badge badge-live';
+    liveDot.style.display = 'block';
+  } else {
+    badge.textContent = 'IDLE';
+    badge.className   = 'badge badge-idle';
+    liveDot.style.display = 'none';
+  }
+
+  // Camera dots
+  ['front','left','right'].forEach(pos => {
+    const dot = document.getElementById('dot-' + pos);
+    const info = document.getElementById('info-' + pos);
+    if (dot && info) {
+      const active = state.cameras && state.cameras[pos]?.active;
+      dot.className = 'cam-dot ' + (active ? 'on' : 'off');
+      info.textContent = active ? 'Active · OAK-D Lite' : 'Disconnected';
+    }
+  });
+
+  setText('cam-count', n);
+  setText('cam-mode', state.camera_mode || 'none');
+  setText('session-id', state.session || 'None');
+  setText('fps', state.fps || 0);
+}
+
+// ── System Controls ──────────────────────────────────────────────────────────
+async function startSystem() {
+  document.getElementById('btn-start').disabled = true;
+  const res = await fetch('/api/system/start', { method: 'POST' });
+  const data = await res.json();
+  if (data.status === 'started' || data.status === 'already_running') {
+    document.getElementById('btn-stop').disabled = false;
+  } else {
+    document.getElementById('btn-start').disabled = false;
+    alert('Failed to start: ' + (data.message || data.status));
+  }
+}
+
+async function stopSystem() {
+  document.getElementById('btn-stop').disabled = true;
+  await fetch('/api/system/stop', { method: 'POST' });
+  document.getElementById('btn-start').disabled = false;
+}
+
+// Initial status pull
+fetch('/api/system/status')
+  .then(r => r.json())
+  .then(data => {
+    updateModeUI({ ...data, cameras_active: data.cameras?.count || 0 });
+    setText('fps', data.fps || 0);
+    if (data.session) setText('session-id', data.session);
+  });
+</script>
+</body>
+</html>
